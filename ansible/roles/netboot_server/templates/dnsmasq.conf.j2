@@ -1,0 +1,33 @@
+# Managed by Ansible — NetBoot Lab dnsmasq ({{ netboot_dhcp_mode }} mode)
+port=0
+interface={{ netboot_pxe_interface }}
+bind-interfaces
+except-interface=lo
+
+{% if netboot_dhcp_mode == 'proxy' %}
+dhcp-range={{ netboot_subnet_network }},proxy,{{ netboot_subnet_netmask }}
+dhcp-no-override
+pxe-prompt="NetBoot Lab — Press F8 for PXE boot menu",2
+pxe-service=X86PC,"NetBoot Lab (BIOS Legacy)",grub/i386-pc/core.0
+pxe-service=X86-64_EFI,"NetBoot Lab (UEFI x86_64)",grub/x86_64-efi/core.efi
+pxe-service=BC_EFI,"NetBoot Lab (UEFI BC)",grub/x86_64-efi/core.efi
+{% else %}
+dhcp-authoritative
+domain={{ netboot_domain }}
+dhcp-range={{ netboot_dhcp_range_start }},{{ netboot_dhcp_range_end }},{{ netboot_subnet_netmask }},{{ netboot_dhcp_lease_time }}
+dhcp-option=option:router,{{ netboot_server_ip }}
+dhcp-option=option:dns-server,1.1.1.1,8.8.8.8
+dhcp-leasefile={{ netboot_leases_file }}
+
+dhcp-match=set:bios,option:client-arch,0
+dhcp-match=set:efi-x86_64,option:client-arch,7
+dhcp-match=set:efi-x86_64,option:client-arch,9
+dhcp-boot=tag:bios,grub/i386-pc/core.0,,{{ netboot_server_ip }}
+dhcp-boot=tag:efi-x86_64,grub/x86_64-efi/core.efi,,{{ netboot_server_ip }}
+{% endif %}
+
+enable-tftp
+tftp-root={{ netboot_tftp_dir }}
+tftp-secure
+log-dhcp
+log-facility=daemon

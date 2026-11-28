@@ -1,0 +1,61 @@
+# =============================================================================
+# NetBoot Lab — Central Configuration File
+# Copy to /etc/netboot-lab/netboot-lab.conf (or ./config/netboot-lab.conf)
+# =============================================================================
+
+# --- Network Configuration ---
+# Dedicated Ethernet interface connected to the PXE switch
+PXE_INTERFACE="eno1"
+
+# Optional management/uplink interface (e.g., Wi-Fi or corporate LAN)
+MGMT_INTERFACE="wlo1"
+
+# Static IPv4 address of the PXE server on PXE_INTERFACE
+SERVER_IP="192.168.100.1"
+SUBNET_CIDR="192.168.100.0/24"
+SUBNET_NETWORK="192.168.100.0"
+SUBNET_NETMASK="255.255.255.0"
+
+# DHCP mode:
+#   "dhcp"  -> Dedicated authoritative DHCP + TFTP server on PXE_INTERFACE
+#   "proxy" -> ProxyDHCP mode (coexists with an existing router DHCP server)
+DHCP_MODE="dhcp"
+DHCP_RANGE_START="192.168.100.100"
+DHCP_RANGE_END="192.168.100.200"
+DHCP_LEASE_TIME="12h"
+PXE_DOMAIN="netboot.lab"
+
+# --- Firewall (UFW) Management Access ---
+# Comma-separated CIDRs/IPs allowed to access SSH (22/tcp) and HTTPS dashboard (443/tcp)
+# Leave empty to allow management only from SUBNET_CIDR
+MGMT_SSH_ALLOWED="192.168.100.0/24"
+MGMT_WEB_ALLOWED="192.168.100.0/24"
+
+# --- Directory Layout ---
+TFTP_DIR="/srv/tftp"
+GRUB_DIR="/srv/tftp/grub"
+GRUB_CFG="/srv/tftp/grub/grub.cfg"
+GRUB_ENTRIES_DIR="/etc/netboot-lab/entries.d"
+WEB_ROOT="/var/www/netboot"
+ISO_WEB_DIR="/var/www/netboot/isos"
+AUTOINSTALL_BASE_DIR="/var/www/netboot/autoinstall"
+NFS_BASE="/srv/nfs/netboot"
+METADATA_DIR="/var/lib/netboot-lab/isos"
+LOG_FILE="/var/log/netboot-pxe.log"
+LEASES_FILE="/var/lib/misc/dnsmasq.leases"
+
+# --- NFS Security Mode ---
+# "pinned"   -> Enables NFSv4 + NFSv3 with fixed static ports (required for Ubuntu/Mint Casper live boot)
+# "nfsv4"    -> Strict NFSv4-only (TCP 2049 only; compatible with Dracut/modern clients)
+NFS_MODE="pinned"
+NFS_MOUNTD_PORT="32767"
+NFS_STATD_PORT="32765"
+NFS_STATD_OUT_PORT="32766"
+NFS_LOCKD_PORT="32768"
+
+# --- GRUB Defaults ---
+GRUB_TIMEOUT="15"
+GRUB_DEFAULT="0"
+
+# --- Optional Ventoy / External ISO Storage ---
+ISO_SOURCE_DIR="/mnt/ventoy"

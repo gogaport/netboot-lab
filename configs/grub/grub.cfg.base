@@ -1,0 +1,29 @@
+# =============================================================================
+# NetBoot Lab — Dynamic GRUB2 Network Menu Header
+# Loaded directly over TFTP by core.efi (UEFI) and core.0 (BIOS Legacy).
+# Do NOT edit /srv/tftp/grub/grub.cfg manually — entries are assembled from:
+#   /etc/netboot-lab/entries.d/*.cfg
+# =============================================================================
+
+set timeout=${GRUB_TIMEOUT}
+set default=${GRUB_DEFAULT}
+
+# Load essential network and display modules safely (BIOS & UEFI compatible)
+insmod net
+insmod tftp
+insmod http
+insmod gzio
+insmod all_video
+
+set menu_color_normal=white/black
+set menu_color_highlight=black/light-green
+
+menuentry "Boot from Local Disk" {
+    exit
+}
+
+menuentry "Reboot System" {
+    reboot
+}
+
+# --- Automated ISO Entries Below ---

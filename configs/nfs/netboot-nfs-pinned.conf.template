@@ -1,0 +1,27 @@
+# =============================================================================
+# NetBoot Lab — NFS Server Configuration (Pinned Static Ports)
+# Enables NFSv4.2 + NFSv3 (required by Ubuntu/Mint Casper klibc nfsmount)
+# while pinning mountd, statd, and lockd to fixed ports for strict UFW rules.
+# Install to: /etc/nfs.conf.d/netboot-nfs.conf
+# =============================================================================
+
+[nfsd]
+udp=n
+vers2=n
+vers3=y
+vers4=y
+vers4.0=y
+vers4.1=y
+vers4.2=y
+
+[mountd]
+manage-gids=y
+port=${NFS_MOUNTD_PORT}
+
+[statd]
+port=${NFS_STATD_PORT}
+outgoing-port=${NFS_STATD_OUT_PORT}
+
+[lockd]
+port=${NFS_LOCKD_PORT}
+udp-port=${NFS_LOCKD_PORT}

@@ -1,0 +1,10 @@
+/var/log/netboot-pxe.log {
+    weekly
+    rotate 4
+    missingok
+    notifempty
+    compress
+    delaycompress
+    copytruncate
+    create 0644 syslog adm
+}

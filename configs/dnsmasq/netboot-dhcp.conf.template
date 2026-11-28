@@ -1,0 +1,41 @@
+# =============================================================================
+# NetBoot Lab — dnsmasq Dedicated DHCP + TFTP Configuration (BIOS & UEFI)
+# Managed by NetBoot Lab (scripts/install.sh or Ansible)
+# =============================================================================
+
+# Disable DNS listener (avoids port 53 conflict with systemd-resolved)
+port=0
+
+# Bind exclusively to the dedicated PXE network interface
+interface=${PXE_INTERFACE}
+bind-interfaces
+except-interface=lo
+
+# Authoritative DHCP pool for isolated PXE LAN
+dhcp-authoritative
+domain=${PXE_DOMAIN}
+dhcp-range=${DHCP_RANGE_START},${DHCP_RANGE_END},${SUBNET_NETMASK},${DHCP_LEASE_TIME}
+dhcp-option=option:router,${SERVER_IP}
+dhcp-option=option:dns-server,1.1.1.1,8.8.8.8
+dhcp-leasefile=${LEASES_FILE}
+
+# Built-in TFTP server (read-only, secure)
+enable-tftp
+tftp-root=${TFTP_DIR}
+tftp-secure
+
+# Client architecture detection via DHCP Option 93 (RFC 4578)
+#   0  = Intel x86PC (Legacy BIOS)
+#   7  = EFI x86-64 (UEFI)
+#   9  = EFI BC x86-64 (UEFI)
+dhcp-match=set:bios,option:client-arch,0
+dhcp-match=set:efi-x86_64,option:client-arch,7
+dhcp-match=set:efi-x86_64,option:client-arch,9
+
+# Dynamic GRUB2 network bootloaders (generated via grub-mknetdir)
+dhcp-boot=tag:bios,grub/i386-pc/core.0,,${SERVER_IP}
+dhcp-boot=tag:efi-x86_64,grub/x86_64-efi/core.efi,,${SERVER_IP}
+
+# Detailed DHCP transaction logging (captured by rsyslog -> /var/log/netboot-pxe.log)
+log-dhcp
+log-facility=daemon

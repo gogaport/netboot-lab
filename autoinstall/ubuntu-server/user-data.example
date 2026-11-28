@@ -1,0 +1,36 @@
+#cloud-config
+# =============================================================================
+# NetBoot Lab — Ubuntu Server 24.04 LTS Unattended Autoinstall Template
+# Generate a SHA-512 password hash before use:
+#   mkpasswd -m sha-512 --rounds=4096
+# Copy to /var/www/netboot/autoinstall/ubuntu-server/user-data
+# =============================================================================
+autoinstall:
+  version: 1
+  locale: en_US.UTF-8
+  keyboard:
+    layout: es
+    variant: ""
+  network:
+    version: 2
+    ethernets:
+      any-eth:
+        match:
+          name: "en*"
+        dhcp4: true
+  storage:
+    layout:
+      name: direct
+  identity:
+    hostname: netboot-server-client
+    username: netboot
+    # REPLACE THIS PLACEHOLDER HASH WITH `mkpasswd -m sha-512`
+    password: "$6$REPLACE_WITH_GENERATED_SHA512_PASSWORD_HASH"
+  ssh:
+    install-server: true
+    allow-pw: false
+    # Optional: add your public SSH key for passwordless administration
+    # authorized-keys:
+    #   - "ssh-ed25519 AAAA... user@host"
+  updates: security
+  shutdown: reboot

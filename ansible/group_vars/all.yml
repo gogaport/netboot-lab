@@ -1,0 +1,47 @@
+---
+# =============================================================================
+# NetBoot Lab — Ansible Default Variables
+# =============================================================================
+
+netboot_pxe_interface: "eno1"
+netboot_mgmt_interface: "wlo1"
+netboot_server_ip: "192.168.100.1"
+netboot_subnet_cidr: "192.168.100.0/24"
+netboot_subnet_network: "192.168.100.0"
+netboot_subnet_netmask: "255.255.255.0"
+
+# "dhcp" (authoritative isolated LAN) or "proxy" (ProxyDHCP alongside existing router)
+netboot_dhcp_mode: "dhcp"
+netboot_dhcp_range_start: "192.168.100.100"
+netboot_dhcp_range_end: "192.168.100.200"
+netboot_dhcp_lease_time: "12h"
+netboot_domain: "netboot.lab"
+
+# Management access allowlists for UFW
+netboot_mgmt_ssh_allowed:
+  - "192.168.100.0/24"
+netboot_mgmt_web_allowed:
+  - "192.168.100.0/24"
+
+# Directory layout
+netboot_tftp_dir: "/srv/tftp"
+netboot_grub_dir: "/srv/tftp/grub"
+netboot_grub_entries_dir: "/etc/netboot-lab/entries.d"
+netboot_web_root: "/var/www/netboot"
+netboot_iso_web_dir: "/var/www/netboot/isos"
+netboot_autoinstall_dir: "/var/www/netboot/autoinstall"
+netboot_nfs_base: "/srv/nfs/netboot"
+netboot_metadata_dir: "/var/lib/netboot-lab/isos"
+netboot_log_file: "/var/log/netboot-pxe.log"
+netboot_leases_file: "/var/lib/misc/dnsmasq.leases"
+
+# NFS mode: "pinned" (NFSv4 + NFSv3 static ports for Casper) or "nfsv4" (TCP 2049 only)
+netboot_nfs_mode: "pinned"
+netboot_nfs_mountd_port: 32767
+netboot_nfs_statd_port: 32765
+netboot_nfs_statd_out_port: 32766
+netboot_nfs_lockd_port: 32768
+
+netboot_grub_timeout: 15
+netboot_grub_default: 0
+netboot_configure_ufw: true

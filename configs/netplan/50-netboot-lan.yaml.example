@@ -1,0 +1,22 @@
+# =============================================================================
+# NetBoot Lab — Example Netplan Configuration (Ubuntu 24.04 LTS)
+# Copy to /etc/netplan/50-netboot-lan.yaml, edit interface names, then run:
+#   sudo chmod 600 /etc/netplan/50-netboot-lan.yaml && sudo netplan apply
+# =============================================================================
+network:
+  version: 2
+  renderer: networkd
+  ethernets:
+    eno1:
+      # Dedicated PXE LAN interface connected to the lab switch
+      addresses:
+        - 192.168.100.1/24
+      optional: true
+  # Optional management / internet uplink via Wi-Fi (uncomment if needed)
+  # wifis:
+  #   wlo1:
+  #     dhcp4: true
+  #     optional: true
+  #     access-points:
+  #       "YOUR_WIFI_SSID":
+  #         password: "REPLACE_WITH_YOUR_WIFI_PASSWORD"

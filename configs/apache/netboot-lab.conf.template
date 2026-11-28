@@ -1,0 +1,68 @@
+# =============================================================================
+# NetBoot Lab — Apache2 HTTP (PXE ISO/Autoinstall) + HTTPS (Web Dashboard)
+# =============================================================================
+
+<VirtualHost *:80>
+    ServerName ${SERVER_IP}
+    DocumentRoot ${WEB_ROOT}
+
+    # Serve ISO images and Autoinstall cloud-init files over plain HTTP
+    # (required by PXE kernels/initramfs during pre-boot)
+    <Directory ${WEB_ROOT}>
+        Options FollowSymLinks
+        AllowOverride None
+        Require all granted
+    </Directory>
+
+    # Restrict direct directory listing on autoinstall secrets
+    <Directory ${AUTOINSTALL_BASE_DIR}>
+        Options -Indexes
+        Require ip ${SUBNET_CIDR} 127.0.0.1
+    </Directory>
+
+    # Redirect browser dashboard access on HTTP to HTTPS
+    RewriteEngine On
+    RewriteCond %{REQUEST_URI} ^/(index\.php|api\.php)?$
+    RewriteRule ^(.*)$ https://%{HTTP_HOST}$1 [R=302,L]
+
+    ErrorLog ${APACHE_LOG_DIR}/netboot-http-error.log
+    CustomLog ${APACHE_LOG_DIR}/netboot-http-access.log combined
+</VirtualHost>
+
+<VirtualHost *:443>
+    ServerName ${SERVER_IP}
+    DocumentRoot ${WEB_ROOT}
+
+    SSLEngine on
+    SSLCertificateFile /etc/ssl/certs/netboot-lab.crt
+    SSLCertificateKeyFile /etc/ssl/private/netboot-lab.key
+
+    # Modern TLS settings
+    SSLProtocol all -SSLv3 -TLSv1 -TLSv1.1
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "no-referrer"
+
+    <Directory ${WEB_ROOT}>
+        Options FollowSymLinks
+        AllowOverride None
+        Require all granted
+    </Directory>
+
+    <Directory ${AUTOINSTALL_BASE_DIR}>
+        Options -Indexes
+        Require ip ${SUBNET_CIDR} 127.0.0.1
+    </Directory>
+
+    # Optional: Uncomment to protect the Web Dashboard with HTTP Basic Auth
+    # Generate credentials with: sudo htpasswd -c /etc/netboot-lab/.htpasswd admin
+    #<FilesMatch "^(index|api)\.php$">
+    #    AuthType Basic
+    #    AuthName "NetBoot Lab Administration"
+    #    AuthUserFile /etc/netboot-lab/.htpasswd
+    #    Require valid-user
+    #</FilesMatch>
+
+    ErrorLog ${APACHE_LOG_DIR}/netboot-ssl-error.log
+    CustomLog ${APACHE_LOG_DIR}/netboot-ssl-access.log combined
+</VirtualHost>

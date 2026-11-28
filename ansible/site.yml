@@ -1,0 +1,7 @@
+---
+- name: Deploy and configure NetBoot Lab PXE/NFS Server
+  hosts: netboot_servers
+  become: true
+
+  roles:
+    - role: netboot_server

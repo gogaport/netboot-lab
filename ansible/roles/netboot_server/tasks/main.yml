@@ -1,0 +1,260 @@
+---
+- name: Install required PXE, NFS, GRUB2, Apache, PHP, and firewall packages
+  ansible.builtin.apt:
+    name:
+      - dnsmasq
+      - apache2
+      - php
+      - libapache2-mod-php
+      - nfs-kernel-server
+      - grub-common
+      - grub-efi-amd64-bin
+      - grub-pc-bin
+      - ufw
+      - rsyslog
+      - logrotate
+      - openssl
+      - jq
+      - gettext-base
+      - file
+      - curl
+    state: present
+    update_cache: true
+
+- name: Create NetBoot Lab directory hierarchy
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - /etc/netboot-lab
+    - "{{ netboot_grub_entries_dir }}"
+    - "{{ netboot_tftp_dir }}"
+    - "{{ netboot_grub_dir }}"
+    - "{{ netboot_web_root }}"
+    - "{{ netboot_iso_web_dir }}"
+    - "{{ netboot_autoinstall_dir }}"
+    - "{{ netboot_nfs_base }}"
+    - "{{ netboot_metadata_dir }}"
+    - /usr/local/lib/netboot-lab
+    - /etc/dnsmasq.d
+    - /etc/nfs.conf.d
+
+- name: Render central configuration /etc/netboot-lab/netboot-lab.conf
+  ansible.builtin.template:
+    src: netboot-lab.conf.j2
+    dest: /etc/netboot-lab/netboot-lab.conf
+    mode: "0644"
+
+- name: Copy GRUB2 base menu template
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../configs/grub/grub.cfg.base"
+    dest: /etc/netboot-lab/grub.cfg.base
+    mode: "0644"
+
+- name: Generate GRUB2 network boot directories (UEFI + BIOS Legacy)
+  ansible.builtin.command:
+    cmd: "grub-mknetdir --net-directory={{ netboot_tftp_dir }} --subdir=grub"
+    creates: "{{ netboot_grub_dir }}/x86_64-efi/core.efi"
+
+- name: Ensure initial dynamic grub.cfg exists
+  ansible.builtin.shell: |
+    set -euo pipefail
+    source /usr/local/lib/netboot-lab/common.sh 2>/dev/null || source "{{ playbook_dir }}/../scripts/lib/common.sh"
+    load_config
+    rebuild_grub_menu
+  args:
+    executable: /bin/bash
+    creates: "{{ netboot_grub_dir }}/grub.cfg"
+
+- name: Configure dnsmasq ({{ netboot_dhcp_mode }} mode)
+  ansible.builtin.template:
+    src: dnsmasq.conf.j2
+    dest: /etc/dnsmasq.d/netboot-lab.conf
+    mode: "0644"
+    validate: "dnsmasq --test -C %s"
+  notify: Restart dnsmasq
+
+- name: Configure NFS server (pinned ports or NFSv4-only)
+  ansible.builtin.copy:
+    dest: /etc/nfs.conf.d/netboot-nfs.conf
+    mode: "0644"
+    content: |
+      [nfsd]
+      udp=n
+      vers2=n
+      vers3={{ 'n' if netboot_nfs_mode == 'nfsv4' else 'y' }}
+      vers4=y
+      vers4.0=y
+      vers4.1=y
+      vers4.2=y
+
+      [mountd]
+      manage-gids=y
+      {% if netboot_nfs_mode != 'nfsv4' %}
+      port={{ netboot_nfs_mountd_port }}
+
+      [statd]
+      port={{ netboot_nfs_statd_port }}
+      outgoing-port={{ netboot_nfs_statd_out_port }}
+
+      [lockd]
+      port={{ netboot_nfs_lockd_port }}
+      udp-port={{ netboot_nfs_lockd_port }}
+      {% endif %}
+  notify: Restart nfs-kernel-server
+
+- name: Pin kernel lockd ports via sysctl (when NFSv3 Casper mode is enabled)
+  ansible.builtin.copy:
+    dest: /etc/sysctl.d/99-netboot-nfs.conf
+    mode: "0644"
+    content: |
+      fs.nfs.nlm_tcpport = {{ netboot_nfs_lockd_port }}
+      fs.nfs.nlm_udpport = {{ netboot_nfs_lockd_port }}
+  when: netboot_nfs_mode != 'nfsv4'
+
+- name: Generate self-signed TLS certificate for Apache Web Dashboard
+  ansible.builtin.command:
+    cmd: >-
+      openssl req -x509 -nodes -days 365 -newkey rsa:2048
+      -keyout /etc/ssl/private/netboot-lab.key
+      -out /etc/ssl/certs/netboot-lab.crt
+      -subj "/C=ES/O=NetBoot Lab/CN={{ netboot_server_ip }}"
+      -addext "subjectAltName=IP:{{ netboot_server_ip }}"
+    creates: /etc/ssl/certs/netboot-lab.crt
+
+- name: Ensure TLS private key permissions are restricted
+  ansible.builtin.file:
+    path: /etc/ssl/private/netboot-lab.key
+    mode: "0600"
+
+- name: Deploy Web Dashboard files
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../web/{{ item }}"
+    dest: "{{ netboot_web_root }}/{{ item }}"
+    mode: "0644"
+  loop:
+    - index.php
+    - api.php
+
+- name: Enable required Apache2 modules
+  ansible.builtin.command:
+    cmd: "a2enmod {{ item }}"
+  loop:
+    - ssl
+    - rewrite
+    - headers
+  changed_when: false
+  notify: Reload apache2
+
+- name: Configure Apache2 VirtualHost
+  ansible.builtin.template:
+    src: apache-netboot.conf.j2
+    dest: /etc/apache2/sites-available/netboot-lab.conf
+    mode: "0644"
+  notify: Reload apache2
+
+- name: Enable NetBoot Lab Apache site
+  ansible.builtin.command:
+    cmd: a2ensite netboot-lab
+    creates: /etc/apache2/sites-enabled/netboot-lab.conf
+  notify: Reload apache2
+
+- name: Configure least-privilege sudoers for www-data dashboard reads
+  ansible.builtin.copy:
+    dest: /etc/sudoers.d/netboot-lab-web
+    mode: "0440"
+    validate: "visudo -cf %s"
+    content: |
+      www-data ALL=(root) NOPASSWD: /usr/sbin/ufw status, /usr/sbin/exportfs -v
+
+- name: Deploy rsyslog PXE log filter and logrotate config
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../configs/rsyslog/30-netboot-pxe.conf"
+    dest: /etc/rsyslog.d/30-netboot-pxe.conf
+    mode: "0644"
+  notify: Restart rsyslog
+
+- name: Deploy logrotate policy for PXE logs
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../configs/logrotate/netboot-pxe"
+    dest: /etc/logrotate.d/netboot-pxe
+    mode: "0644"
+
+- name: Install shared Bash library and CLI tools
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../scripts/lib/common.sh"
+    dest: /usr/local/lib/netboot-lab/common.sh
+    mode: "0644"
+
+- name: Install netboot-* CLI scripts to /usr/local/bin
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../scripts/{{ item }}.sh"
+    dest: "/usr/local/bin/netboot-{{ item }}"
+    mode: "0755"
+  loop:
+    - add-iso
+    - remove-iso
+    - status
+
+- name: Point installed CLI scripts to /usr/local/lib/netboot-lab/common.sh
+  ansible.builtin.replace:
+    path: "/usr/local/bin/netboot-{{ item }}"
+    regexp: '\$\{SCRIPT_DIR\}/lib/common\.sh'
+    replace: "/usr/local/lib/netboot-lab/common.sh"
+  loop:
+    - add-iso
+    - remove-iso
+    - status
+
+- name: Configure strict UFW firewall rules
+  when: netboot_configure_ufw | bool
+  block:
+    - name: Allow PXE DHCP/ProxyDHCP on PXE interface
+      ansible.builtin.command:
+        cmd: "ufw allow in on {{ netboot_pxe_interface }} to any port {{ item }} proto udp comment 'NetBoot DHCP'"
+      loop: [67, 4011]
+      changed_when: false
+
+    - name: Allow PXE TFTP, HTTP, and NFSv4 from PXE subnet
+      ansible.builtin.command:
+        cmd: "ufw allow from {{ netboot_subnet_cidr }} to any port {{ item.port }} proto {{ item.proto }} comment '{{ item.comment }}'"
+      loop:
+        - { port: 69, proto: udp, comment: "NetBoot TFTP" }
+        - { port: 80, proto: tcp, comment: "NetBoot HTTP ISOs" }
+        - { port: 2049, proto: tcp, comment: "NetBoot NFS" }
+      changed_when: false
+
+    - name: Allow pinned NFSv3 static ports from PXE subnet (Casper mode)
+      ansible.builtin.command:
+        cmd: "ufw allow from {{ netboot_subnet_cidr }} to any port {{ item.port }} proto {{ item.proto }} comment '{{ item.comment }}'"
+      loop:
+        - { port: 111, proto: tcp, comment: "NetBoot NFS rpcbind" }
+        - { port: 111, proto: udp, comment: "NetBoot NFS rpcbind" }
+        - { port: "{{ netboot_nfs_mountd_port }}", proto: tcp, comment: "NetBoot NFS mountd" }
+        - { port: "{{ netboot_nfs_mountd_port }}", proto: udp, comment: "NetBoot NFS mountd" }
+        - { port: "{{ netboot_nfs_statd_port }}", proto: tcp, comment: "NetBoot NFS statd" }
+        - { port: "{{ netboot_nfs_statd_port }}", proto: udp, comment: "NetBoot NFS statd" }
+        - { port: "{{ netboot_nfs_lockd_port }}", proto: tcp, comment: "NetBoot NFS lockd" }
+        - { port: "{{ netboot_nfs_lockd_port }}", proto: udp, comment: "NetBoot NFS lockd" }
+      when: netboot_nfs_mode != 'nfsv4'
+      changed_when: false
+
+    - name: Allow SSH from management CIDRs
+      ansible.builtin.command:
+        cmd: "ufw allow from {{ item }} to any port 22 proto tcp comment 'NetBoot SSH'"
+      loop: "{{ netboot_mgmt_ssh_allowed }}"
+      changed_when: false
+
+    - name: Allow HTTPS Dashboard from management CIDRs
+      ansible.builtin.command:
+        cmd: "ufw allow from {{ item }} to any port 443 proto tcp comment 'NetBoot HTTPS Dashboard'"
+      loop: "{{ netboot_mgmt_web_allowed }}"
+      changed_when: false
+
+    - name: Enable UFW with default deny incoming
+      ansible.builtin.shell: |
+        ufw default deny incoming
+        ufw default allow outgoing
+        ufw --force enable
+      changed_when: false

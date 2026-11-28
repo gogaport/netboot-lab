@@ -1,0 +1,35 @@
+# Local server configuration (contains environment-specific IPs/secrets)
+config/netboot-lab.conf
+*.local.conf
+
+# Real autoinstall user-data files (keep *.example tracked)
+autoinstall/**/user-data
+!autoinstall/**/user-data.example
+
+# Real netplan configs (keep *.example tracked)
+configs/netplan/*.yaml
+!configs/netplan/*.yaml.example
+
+# Ansible local inventory and vault files
+ansible/inventory.ini
+ansible/*.retry
+ansible/vault_pass.txt
+
+# Generated SSL certs / keys
+*.key
+*.crt
+*.pem
+
+# ISO images & temporary test artifacts
+*.iso
+*.img
+*.qcow2
+.tmp/
+*.bak
+
+# OS / Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp

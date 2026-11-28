@@ -1,0 +1,31 @@
+# =============================================================================
+# NetBoot Lab — dnsmasq ProxyDHCP + TFTP Configuration (Safe LAN Coexistence)
+# Use this mode when an existing router already provides DHCP IP addresses.
+# =============================================================================
+
+# Disable DNS listener (avoids port 53 conflict with systemd-resolved)
+port=0
+
+# Bind exclusively to the PXE interface
+interface=${PXE_INTERFACE}
+bind-interfaces
+except-interface=lo
+
+# ProxyDHCP: responds ONLY with PXE boot metadata, never leases IP addresses
+dhcp-range=${SUBNET_NETWORK},proxy,${SUBNET_NETMASK}
+dhcp-no-override
+
+# Built-in TFTP server (read-only, secure)
+enable-tftp
+tftp-root=${TFTP_DIR}
+tftp-secure
+
+# PXE boot services advertised to BIOS and UEFI clients
+pxe-prompt="NetBoot Lab — Press F8 for PXE boot menu",2
+pxe-service=X86PC,"NetBoot Lab (BIOS Legacy)",grub/i386-pc/core.0
+pxe-service=X86-64_EFI,"NetBoot Lab (UEFI x86_64)",grub/x86_64-efi/core.efi
+pxe-service=BC_EFI,"NetBoot Lab (UEFI BC)",grub/x86_64-efi/core.efi
+
+# Log PXE/DHCP transactions
+log-dhcp
+log-facility=daemon

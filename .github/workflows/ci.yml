@@ -1,0 +1,85 @@
+name: NetBoot Lab CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint-and-validate:
+    name: ShellCheck, PHP Lint, YAML & Smoke Tests
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install validation tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq shellcheck php-cli python3-yaml jq gettext-base
+
+      - name: Lint Bash scripts with ShellCheck
+        run: shellcheck -x scripts/lib/common.sh scripts/*.sh
+
+      - name: Validate PHP syntax (index.php & api.php)
+        run: |
+          php -l web/index.php
+          php -l web/api.php
+
+      - name: Validate YAML files (Autoinstall, Netplan, Ansible, Workflows)
+        run: |
+          python3 - << 'PYEOF'
+          import glob, sys, yaml
+
+          patterns = [
+              "autoinstall/**/*.example",
+              "configs/**/*.yaml.example",
+              "ansible/**/*.yml",
+              ".github/workflows/*.yml",
+          ]
+          files = sorted({f for p in patterns for f in glob.glob(p, recursive=True)})
+          assert files, "No YAML files discovered!"
+          for path in files:
+              with open(path, "r", encoding="utf-8") as fh:
+                  yaml.safe_load(fh)
+              print(f"[OK] YAML valid: {path}")
+          PYEOF
+
+      - name: Verify PHP JSON API output schema
+        run: |
+          php web/api.php | jq -e '.server.ip and .stats and (.isos | type == "array") and (.services | type == "array") and (.logs | type == "array")' >/dev/null
+          echo "[OK] web/api.php returns valid JSON schema"
+
+      - name: Smoke test Bash library (validation, dynamic GRUB assembly, metadata)
+        run: |
+          bash -c '
+            set -euo pipefail
+            source scripts/lib/common.sh
+            TMP_ROOT="$(mktemp -d)"
+            trap "rm -rf \"${TMP_ROOT}\"" EXIT
+
+            load_config
+            GRUB_DIR="${TMP_ROOT}/tftp/grub"
+            GRUB_CFG="${GRUB_DIR}/grub.cfg"
+            GRUB_ENTRIES_DIR="${TMP_ROOT}/entries.d"
+            METADATA_DIR="${TMP_ROOT}/meta"
+            LOG_FILE="${TMP_ROOT}/pxe.log"
+
+            validate_distro_name "ubuntu-24.04-desktop"
+            if (validate_distro_name "../evil" 2>/dev/null); then
+              echo "FAIL: path traversal name was accepted!" >&2
+              exit 1
+            fi
+
+            mkdir -p "${GRUB_ENTRIES_DIR}"
+            echo "menuentry \"Test OS\" { boot }" > "${GRUB_ENTRIES_DIR}/test-os.cfg"
+            rebuild_grub_menu
+            grep -q "Test OS" "${GRUB_CFG}"
+
+            touch "${TMP_ROOT}/fake.iso"
+            write_iso_metadata "test-os" "Test OS" "casper" "nfs" "${TMP_ROOT}/fake.iso" "/srv/nfs/netboot/test-os" ""
+            jq -e ".key == \"test-os\" and .mode == \"nfs\"" "${METADATA_DIR}/test-os.json" >/dev/null
+            echo "[OK] Bash library smoke tests passed"
+          '

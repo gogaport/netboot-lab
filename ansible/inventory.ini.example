@@ -1,0 +1,8 @@
+# =============================================================================
+# NetBoot Lab — Ansible Inventory Example
+# Copy to ansible/inventory.ini and set your PXE server IP/SSH user.
+# Run: ansible-playbook -i ansible/inventory.ini ansible/site.yml
+# =============================================================================
+
+[netboot_servers]
+pxe-lab ansible_host=192.168.100.1 ansible_user=ubuntu ansible_become=true
